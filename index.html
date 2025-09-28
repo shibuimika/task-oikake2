@@ -673,8 +673,8 @@
                             month = parseInt(match[1]) - 1;
                             day = parseInt(match[2]);
                         } else if (pattern === patterns[2]) {
-                            // MM月DD日形式（現在の年を仮定）
-                            year = new Date().getFullYear();
+                            // MM月DD日形式（2025年固定）
+                            year = 2025;
                             month = parseInt(match[1]) - 1; // 0ベース
                             day = parseInt(match[2]);
                         }
@@ -733,6 +733,92 @@
             debugLog('Cards displayed successfully');
         }
 
+        // 履歴表を生成する関数
+        function createHistoryTable(cardData) {
+            debugLog(`Creating history table for: ${cardData.jobSeekerId}_${cardData.name}`);
+            
+            // 求職者No + 氏名で関連データを検索
+            const relatedData = worksheetData.filter(item => 
+                item.jobSeekerId === cardData.jobSeekerId && 
+                item.name === cardData.name
+            );
+            
+            debugLog(`Found ${relatedData.length} related records`);
+            
+            // データを日付差で分類
+            const categories = {
+                '表示日': { handMatch: 0, application: 0, count: 0 },
+                'あと3日': { handMatch: 0, application: 0, count: 0 },
+                'あと2日': { handMatch: 0, application: 0, count: 0 },
+                'あと1日': { handMatch: 0, application: 0, count: 0 }
+            };
+            
+            relatedData.forEach((item, index) => {
+                const startDate = parseExcelDate(item.startDate);
+                const updateDate = parseExcelDate(item.updateDate);
+                
+                if (!startDate || !updateDate) {
+                    debugLog(`Skipping item ${index}: invalid dates - start: ${item.startDate}, update: ${item.updateDate}`);
+                    return;
+                }
+                
+                // 日付差を計算（J列 - D列の日数）
+                const diffTime = updateDate.getTime() - startDate.getTime();
+                const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+                
+                debugLog(`Item ${index}: startDate=${startDate.toDateString()}, updateDate=${updateDate.toDateString()}, diffDays=${diffDays}`);
+                
+                let category = null;
+                if (diffDays === 0) {
+                    category = '表示日';
+                } else if (diffDays === 1) {
+                    category = 'あと3日';
+                } else if (diffDays === 2) {
+                    category = 'あと2日';
+                } else if (diffDays === 3) {
+                    category = 'あと1日';
+                }
+                
+                if (category) {
+                    const handMatch = parseInt(item.handMatch) || 0;
+                    const remaining = parseInt(item.remaining) || 0;
+                    const application = parseInt(item.application) || 0;
+                    const totalApplication = remaining + application;
+                    
+                    categories[category].handMatch += handMatch;
+                    categories[category].application += totalApplication;
+                    categories[category].count += 1;
+                    
+                    debugLog(`Added to ${category}: handMatch=${handMatch}, application=${totalApplication}`);
+                }
+            });
+            
+            // HTMLテーブルを生成
+            return `
+                <div class="mt-3 p-3" style="background-color: #f8f9fa; border-radius: 6px; border: 1px solid #e9ecef;">
+                    <div style="font-size: 12px; font-weight: 600; color: #495057; margin-bottom: 8px;">履歴データ</div>
+                    <table style="width: 100%; font-size: 11px; border-collapse: collapse;">
+                        <thead>
+                            <tr style="background-color: #e9ecef;">
+                                <th style="padding: 4px 6px; border: 1px solid #dee2e6; text-align: left; font-weight: 600;"></th>
+                                <th style="padding: 4px 6px; border: 1px solid #dee2e6; text-align: center; font-weight: 600;">手マッチ件数</th>
+                                <th style="padding: 4px 6px; border: 1px solid #dee2e6; text-align: center; font-weight: 600;">応募件数</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${Object.entries(categories).map(([label, data]) => `
+                                <tr>
+                                    <td style="padding: 4px 6px; border: 1px solid #dee2e6; font-weight: 500;">${label}</td>
+                                    <td style="padding: 4px 6px; border: 1px solid #dee2e6; text-align: center;">${data.handMatch > 0 ? data.handMatch : '-'}</td>
+                                    <td style="padding: 4px 6px; border: 1px solid #dee2e6; text-align: center;">${data.application > 0 ? data.application : '-'}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
         function createCardHTML(data) {
             const remaining = data.remaining || 0;
             const handMatch = data.handMatch || 0;
@@ -788,6 +874,9 @@
                             style="width: 100%; font-size: 13px; padding: 8px; resize: none; line-height: 1.5; border: 1px solid rgba(55, 53, 47, 0.16); background-color: #FFFFFF; box-sizing: border-box;"
                         >${escapeHtml(data.memo || '')}</textarea>
                     </div>
+                    
+                    <!-- 履歴表 -->
+                    ${createHistoryTable(data)}
                 </div>
             `;
         }
