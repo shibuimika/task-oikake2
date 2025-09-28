@@ -753,43 +753,41 @@
                 'あと1日': { handMatch: 0, application: 0, count: 0 }
             };
             
+            // 更新日でソート（古い順）
+            relatedData.sort((a, b) => {
+                const dateA = parseExcelDate(a.updateDate);
+                const dateB = parseExcelDate(b.updateDate);
+                
+                // 無効な日付は後ろに配置
+                if (!dateA && !dateB) return 0;
+                if (!dateA) return 1;
+                if (!dateB) return -1;
+                
+                return dateA - dateB;
+            });
+            
+            debugLog(`Sorted ${relatedData.length} records by update date`);
+            
+            // カテゴリ名を時系列順に定義
+            const categoryNames = ['表示日', 'あと3日', 'あと2日', 'あと1日'];
+            
+            // ソート順でカテゴリに割り当て
             relatedData.forEach((item, index) => {
-                const startDate = parseExcelDate(item.startDate);
-                const updateDate = parseExcelDate(item.updateDate);
-                
-                if (!startDate || !updateDate) {
-                    debugLog(`Skipping item ${index}: invalid dates - start: ${item.startDate}, update: ${item.updateDate}`);
-                    return;
-                }
-                
-                // 日付差を計算（J列 - D列の日数）
-                const diffTime = updateDate.getTime() - startDate.getTime();
-                const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-                
-                debugLog(`Item ${index}: startDate=${startDate.toDateString()}, updateDate=${updateDate.toDateString()}, diffDays=${diffDays}`);
-                
-                let category = null;
-                if (diffDays === 0) {
-                    category = '表示日';
-                } else if (diffDays === 1) {
-                    category = 'あと3日';
-                } else if (diffDays === 2) {
-                    category = 'あと2日';
-                } else if (diffDays === 3) {
-                    category = 'あと1日';
-                }
-                
-                if (category) {
+                if (index < categoryNames.length) {
+                    const category = categoryNames[index];
+                    
                     const handMatch = parseInt(item.handMatch) || 0;
                     const remaining = parseInt(item.remaining) || 0;
                     const application = parseInt(item.application) || 0;
                     const totalApplication = remaining + application;
                     
-                    categories[category].handMatch += handMatch;
-                    categories[category].application += totalApplication;
-                    categories[category].count += 1;
+                    categories[category].handMatch = handMatch;
+                    categories[category].application = totalApplication;
+                    categories[category].count = 1;
                     
-                    debugLog(`Added to ${category}: handMatch=${handMatch}, application=${totalApplication}`);
+                    debugLog(`Assigned to ${category} (index ${index}): handMatch=${handMatch}, application=${totalApplication}, updateDate=${item.updateDate}`);
+                } else {
+                    debugLog(`Skipping excess data at index ${index}: ${item.updateDate}`);
                 }
             });
             
